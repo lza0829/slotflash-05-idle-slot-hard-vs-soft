@@ -200,3 +200,13 @@ select, input {
 .slot-lamp.run i { background: var(--cyan); box-shadow: 0 0 8px rgba(47, 224, 196, 0.55); }
 
 .stack { display: grid; gap: 1rem; }
+
+/* 占写闸回执横幅：硬拒（红）与放行（绿）在视觉上严格分开 */
+.reject-banner { color: var(--coral); font-weight: 600; }
+.pass-banner { color: var(--ok); font-weight: 600; }
+p.reject-banner, p.pass-banner {
+  border: 1px solid currentColor;
+  padding: 0.5rem 0.7rem;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.03);
+}

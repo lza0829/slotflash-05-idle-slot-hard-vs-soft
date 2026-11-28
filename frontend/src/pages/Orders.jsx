@@ -4,10 +4,12 @@ import { api } from "../api";
 export default function Orders() {
   const [rows, setRows] = useState([]);
   const [boards, setBoards] = useState([]);
+  const [slots, setSlots] = useState([]);
   const [fws, setFws] = useState([]);
   const [boardId, setBoardId] = useState(1);
   const [slot, setSlot] = useState("B");
   const [fwId, setFwId] = useState(1);
+  const [notice, setNotice] = useState(null);
 
   const load = () => {
     api.orders().then(setRows);
@@ -15,6 +17,7 @@ export default function Orders() {
       setBoards(b);
       if (b[0]) setBoardId(b[0].id);
     });
+    api.slots().then(setSlots);
     api.firmwares().then((f) => {
       setFws(f);
       if (f[0]) setFwId(f[0].id);
@@ -24,11 +27,51 @@ export default function Orders() {
     load();
   }, []);
 
+  const verdictOf = (bid, key) =>
+    slots.find((s) => s.board_id === bid && s.slot_key === key);
+
+  const flash = (kind, text) => {
+    setNotice({ kind, text });
+    window.setTimeout(() => setNotice(null), 6000);
+  };
+
+  const openWrite = async () => {
+    const r = await fetch("/api/写闪单", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ board_id: boardId, target_slot: slot, firmware_id: fwId }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      // 硬拒回执：与挂账回执在字段上严格分开
+      const d = data.detail || {};
+      flash(
+        "reject",
+        `硬拒#${d.order_id ?? "?"} [${d.reason}] ${d.detail ?? ""}（occupancy=${d.occupancy_id ?? "无"}）`
+      );
+    } else {
+      flash(
+        "pass",
+        `放行#${data.id} 写闪中，挂占槽账 occupancy-${data.occupancy?.id ?? "?"}`
+      );
+    }
+    load();
+  };
+
+  const targetVerdict = verdictOf(boardId, slot);
+
   return (
     <div className="stack">
       <section className="panel">
         <h1>写闪单</h1>
-        <p className="muted">指定板卡、目标槽与固件包，开一张写闪事务。</p>
+        <p className="muted">
+          占写闸全局唯一口径：<b>现运行硬拒</b>。目标为现运行槽则整笔失败，写态不进完好、占槽缺口不记成功。
+        </p>
+        {notice && (
+          <p className={`mono ${notice.kind === "reject" ? "reject-banner" : "pass-banner"}`}>
+            {notice.text}
+          </p>
+        )}
         <div className="row">
           <select value={boardId} onChange={(e) => setBoardId(Number(e.target.value))}>
             {boards.map((b) => (
@@ -38,8 +81,15 @@ export default function Orders() {
             ))}
           </select>
           <select value={slot} onChange={(e) => setSlot(e.target.value)}>
-            <option value="A">槽 A</option>
-            <option value="B">槽 B</option>
+            {["A", "B"].map((key) => {
+              const v = verdictOf(boardId, key);
+              return (
+                <option key={key} value={key}>
+                  槽 {key}
+                  {v ? `（${v.writable ? "可落写" : v.gate_decision}）` : ""}
+                </option>
+              );
+            })}
           </select>
           <select value={fwId} onChange={(e) => setFwId(Number(e.target.value))}>
             {fws.map((f) => (
@@ -50,16 +100,21 @@ export default function Orders() {
           </select>
           <button
             className="btn"
-            onClick={() =>
-              api.createOrder({ board_id: boardId, target_slot: slot, firmware_id: fwId }).then(load)
-            }
+            onClick={openWrite}
+            title={targetVerdict?.gate_reason || ""}
           >
             开写闪
           </button>
         </div>
+        {targetVerdict && (
+          <p className={`mono ${targetVerdict.writable ? "pass-banner" : "reject-banner"}`}>
+            读侧重放：{targetVerdict.gate_decision} —— {targetVerdict.gate_reason}
+          </p>
+        )}
       </section>
+
       <section className="panel">
-        <h2>单据</h2>
+        <h2>单据（硬拒回执与挂账回执分开列示）</h2>
         <table className="table">
           <thead>
             <tr>
@@ -68,6 +123,8 @@ export default function Orders() {
               <th>目标槽</th>
               <th>固件</th>
               <th>状态</th>
+              <th>闸</th>
+              <th>占槽账</th>
               <th></th>
             </tr>
           </thead>
@@ -79,11 +136,24 @@ export default function Orders() {
                 <td>{r.target_slot}</td>
                 <td>{r.firmware_version}</td>
                 <td>{r.status}</td>
-                <td>
+                <td className={r.gate === "硬拒" ? "reject-banner" : "pass-banner"}>
+                  {r.gate}
+                  {r.gate_reason ? `/${r.gate_reason}` : ""}
+                </td>
+                <td>{r.occupancy ? `${r.occupancy.state} #${r.occupancy.id}` : "无账"}</td>
+                <td className="row">
                   {r.status === "写闪中" && (
-                    <button className="btn" onClick={() => api.closeOrder(r.id).then(load)}>
-                      收口
-                    </button>
+                    <>
+                      <button className="btn" onClick={() => api.closeOrder(r.id).then(load)}>
+                        收口
+                      </button>
+                      <button
+                        className="btn danger"
+                        onClick={() => api.rollbackOrder(r.id).then(load)}
+                      >
+                        回滚
+                      </button>
+                    </>
                   )}
                 </td>
               </tr>

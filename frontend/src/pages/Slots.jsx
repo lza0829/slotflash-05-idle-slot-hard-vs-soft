@@ -20,7 +20,10 @@ export default function Slots() {
   return (
     <section className="panel">
       <h1>闪槽</h1>
-      <p className="muted">每块板 A/B 双槽。现运行槽与空闲槽角色要能一眼分清。</p>
+      <p className="muted">
+        每块板 A/B 双槽。闸口径「现运行硬拒」：可否落写由 boards.active_slot 权威重放，
+        角色色块翻不动闸。
+      </p>
       <table className="table">
         <thead>
           <tr>
@@ -29,6 +32,8 @@ export default function Slots() {
             <th>角色灯</th>
             <th>固件</th>
             <th>写态</th>
+            <th>可否落写</th>
+            <th>闸判定口径</th>
           </tr>
         </thead>
         <tbody>
@@ -39,6 +44,10 @@ export default function Slots() {
               <td>{lamp(r.role, r.boot_color)}</td>
               <td>{r.firmware_version || "—"}</td>
               <td>{r.write_state}</td>
+              <td className={r.writable ? "pass-banner" : "reject-banner"}>
+                {r.writable ? "可落写" : "不可落写"}
+              </td>
+              <td className="muted mono">{r.gate_reason}</td>
             </tr>
           ))}
         </tbody>
